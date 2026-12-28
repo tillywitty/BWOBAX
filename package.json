@@ -1,0 +1,14 @@
+{
+  "name": "bwobax",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "discord.js": "^14.29.0"
+  }
+}
