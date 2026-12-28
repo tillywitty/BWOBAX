@@ -1,4 +1,4 @@
-import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
+import { SlashCommandBuilder, MessageFlags } from 'discord.js';
 
 const MIN_ROBUX = 100;
 const MAX_ROBUX = 5000;
@@ -30,25 +30,30 @@ const price = (robux, m) => Math.ceil((robux * m.phpPer100) / 100);
 const row = (robux, m) =>
   `—  \` ${format(robux).padStart(5)} rbx \`   **·**   \` ₱ ${format(price(robux, m)).padEnd(3)} \``;
 
-// Price of a given R$ amount
-function quote(robux, m) {
-  if (robux % m.step !== 0) return `Only in steps of ${m.step} R$`;
-  let text = `₱${format(price(robux, m))}`;
+const gamepassPrice = robux => Math.ceil((robux * 10) / 7); // Roblox keeps 30%
+const header = title => `୨୧  **${title}**`;
+
+// One calculator block, stacked top to bottom
+function block(title, m, robux) {
+  const lines = [`**${title}**`, row(robux, m)];
   if (m === METHODS.gamepass) {
-    text += `\nSet gamepass to ${format(Math.ceil((robux * 10) / 7))} R$`;
+    lines.push(`♡  set gamepass to \` ${format(gamepassPrice(robux))} R$ \``);
   }
-  return text;
+  return lines.join('\n');
+}
+
+// Price of a given R$ amount
+function quote(title, m, robux) {
+  if (robux % m.step !== 0) return `**${title}**\n♡  only in steps of ${m.step} R$`;
+  return block(title, m, robux);
 }
 
 // Most R$ a peso budget can buy
-function afford(php, m) {
+function afford(title, m, php) {
   const steps = Math.floor((php * 100) / (m.phpPer100 * m.step));
   const robux = Math.min(steps * m.step, MAX_ROBUX);
-  if (robux < MIN_ROBUX) return `Minimum is ₱${price(MIN_ROBUX, m)}`;
-  const text = `${format(robux)} R$ for ₱${format(price(robux, m))}`;
-  return m === METHODS.gamepass
-    ? `${text}\nSet gamepass to ${format(Math.ceil((robux * 10) / 7))} R$`
-    : text;
+  if (robux < MIN_ROBUX) return `**${title}**\n♡  minimum is ₱${price(MIN_ROBUX, m)}`;
+  return block(title, m, robux);
 }
 
 async function calculate(interaction) {
@@ -63,29 +68,37 @@ async function calculate(interaction) {
     });
   }
 
-  const show = m => (robux !== null ? quote(robux, m) : afford(php, m));
+  const show = (title, m) =>
+    robux !== null ? quote(title, m, robux) : afford(title, m, php);
 
-  const embed = new EmbedBuilder()
-    .setColor(0x210f37)
-    .setTitle('R$ Calculator')
-    .setDescription(robux !== null ? `For ${format(robux)} R$` : `For a ₱${format(php)} budget`)
-    .addFields(
-      { name: 'Group Payout', value: show(METHODS.payout), inline: true },
-      { name: 'Gamepass (30% covered)', value: show(METHODS.gamepass), inline: true }
-    );
+  const content = [
+    header('R$ calculator'),
+    robux !== null ? `for ${format(robux)} R$` : `for a ₱${format(php)} budget`,
+    '',
+    show('group payout', METHODS.payout),
+    '',
+    show('gamepass (30% covered)', METHODS.gamepass)
+  ].join('\n');
 
-  await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+  await interaction.reply({ content, flags: MessageFlags.Ephemeral });
+}
+
+// Shared layout for /robux list and /robux price
+function shopMessage(method, amounts) {
+  return [
+    header(`robux · ${method.label.toLowerCase()}`),
+    `₱${method.phpPer100} per 100 robux`,
+    '',
+    ...amounts.map(amount => row(amount, method)),
+    '',
+    `♡  ${method.requirement}`,
+    `♡  ${method.order}`
+  ].join('\n');
 }
 
 async function list(interaction) {
   const method = METHODS[interaction.options.getString('method')];
-
-  const embed = new EmbedBuilder()
-    .setColor(0x210f37)
-    .setTitle(`Robux Shop | ${method.label}`)
-    .setDescription(LIST_AMOUNTS.map(amount => row(amount, method)).join('\n'));
-
-  await interaction.reply({ embeds: [embed] });
+  await interaction.reply({ content: shopMessage(method, LIST_AMOUNTS) });
 }
 
 const methodOption = option =>
@@ -142,24 +155,11 @@ export default {
       });
     }
 
-    const embed = new EmbedBuilder()
-      .setColor(0x210f37)
-      .setTitle(`Robux Shop | ${method.label}`)
-      .setDescription(row(amount, method))
-      .addFields(
-        { name: 'Requirement', value: method.requirement },
-        { name: 'How to order', value: method.order }
-      );
-
+    let content = shopMessage(method, [amount]);
     if (method === METHODS.gamepass) {
-      // Roblox keeps 30%, so the gamepass is priced higher for the buyer to get the full amount
-      const gamepassPrice = Math.ceil((amount * 10) / 7);
-      embed.addFields({
-        name: 'Set your gamepass price to',
-        value: `${format(gamepassPrice)} R$ (30% fee covered, you receive ${format(amount)} R$)`
-      });
+      content += `\n♡  set gamepass to \` ${format(gamepassPrice(amount))} R$ \``;
     }
 
-    await interaction.reply({ embeds: [embed] });
+    await interaction.reply({ content });
   },
 };
